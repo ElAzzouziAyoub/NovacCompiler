@@ -10,8 +10,8 @@ int errors = 0, level = 0;
 /* la table contient des pointeurs : un symbole sorti de portee reste valide,
    car l'AST annote (champ binding) continue de pointer dessus */
 static Symbol *table[500]; static int nsym = 0, mark = 0;
-static const char *type_names[] = { "?", "int", "bool", "void" };
-static const char *kind_names[] = { "une variable", "un tableau", "une fonction" };
+static const char *type_names[] = { "?", "int", "bool" };
+static const char *kind_names[] = { "une variable", "une fonction" };
 
 const char *type_name(int t) { return type_names[t]; }
 
@@ -34,12 +34,11 @@ Symbol *lookup(const char *name) {
     return NULL;
 }
 
-Symbol *declare(char *name, int kind, int type, int size, int line) {
+Symbol *declare(char *name, int kind, int type, int line) {
     Symbol *s = lookup(name);
     if (s && s->level == level) { error_at(line, "Erreur semantique : '%s' deja declare", name); return s; }
-    if (type == T_VOID && kind != K_FUNC) error_at(line, "Erreur semantique : '%s' ne peut pas etre void", name);
     s = calloc(1, sizeof *s);
-    s->name = name; s->kind = kind; s->type = type; s->size = size; s->level = level;
+    s->name = name; s->kind = kind; s->type = type; s->level = level;
     table[nsym++] = s;
     return s;
 }

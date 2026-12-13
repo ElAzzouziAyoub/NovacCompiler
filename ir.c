@@ -21,22 +21,19 @@ const char *opname(char op) {
 void format_quad(int i, char *buf) {
     Quad *q = &code[i];
     switch (q->op) {
-        case 'g': sprintf(buf, "global %s[%s] = %s", q->res, q->a, q->b); break;
+        case 'g': sprintf(buf, "global %s = %s", q->res, q->a); break;
         case 'f': sprintf(buf, "func %s", q->res); break;
         case 'E': sprintf(buf, "endfunc %s", q->res); break;
         case 'A': sprintf(buf, "param %s", q->res); break;
-        case 'D': sprintf(buf, "local %s[%s]", q->res, q->a); break;
+        case 'D': sprintf(buf, "local %s", q->res); break;
         case 'L': sprintf(buf, "%s:", q->res); break;
         case 'G': sprintf(buf, "goto %s", q->res); break;
         case 'F': sprintf(buf, "ifFalse %s goto %s", q->a, q->res); break;
-        case 'T': sprintf(buf, "ifTrue %s goto %s", q->a, q->res); break;
-        case 'p': case 's': sprintf(buf, "print %s", q->a); break;
+        case 'p': sprintf(buf, "print %s", q->a); break;
         case 'r': sprintf(buf, "read %s", q->res); break;
         case 'P': sprintf(buf, "arg %s", q->a); break;
-        case 'C': sprintf(buf, "%s%scall %s, %s", q->res, q->res[0] ? " = " : "", q->a, q->b); break;
+        case 'C': sprintf(buf, "%s = call %s, %s", q->res, q->a, q->b); break;
         case 'R': sprintf(buf, "return %s", q->a); break;
-        case 'X': sprintf(buf, "%s = %s[%s]", q->res, q->a, q->b); break;
-        case 'Y': sprintf(buf, "%s[%s] = %s", q->res, q->a, q->b); break;
         case '=': sprintf(buf, "%s = %s", q->res, q->a); break;
         case '!': sprintf(buf, "%s = !%s", q->res, q->a); break;
         case 'm': sprintf(buf, "%s = -%s", q->res, q->a); break;

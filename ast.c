@@ -24,8 +24,8 @@ Ast *ast_leaf(AstKind kind, int line, int value, char *text) {
     return n;
 }
 
-Ast *ast_decl(AstKind kind, int line, int type, char *name, int size, Ast *init) {
-    Ast *n = ast_leaf(kind, line, size, name);
+Ast *ast_decl(AstKind kind, int line, int type, char *name, Ast *init) {
+    Ast *n = ast_leaf(kind, line, 0, name);
     n->decl_type = type; n->a = init;
     return n;
 }
@@ -49,11 +49,10 @@ int ast_is_expr(const Ast *n) { return n->kind >= AST_NUM; }
 
 /* ---------- affichage de l'arbre annote ---------- */
 static const char *kind_names[] = {
-    "PROGRAM", "VARDECL", "ARRDECL", "FUNC", "PARAM",
-    "BLOCK", "ASSIGN", "PRINT", "PRINT", "READ", "RETURN",
-    "BREAK", "CONTINUE", "IF", "WHILE", "DO", "FOR",
-    "SWITCH", "CASE", "DEFAULT",
-    "NUM", "BOOL", "ID", "INDEX", "CALL", "BINOP", "NOT", "NEG"
+    "PROGRAM", "VARDECL", "FUNC", "PARAM",
+    "BLOCK", "ASSIGN", "PRINT", "READ", "RETURN",
+    "IF", "WHILE",
+    "NUM", "BOOL", "ID", "CALL", "BINOP", "NOT", "NEG"
 };
 
 void ast_print(const Ast *n, int depth) {
@@ -62,28 +61,26 @@ void ast_print(const Ast *n, int depth) {
         switch (n->kind) {
             case AST_VARDECL: case AST_FUNC: case AST_PARAM:
                 printf(" %s %s", type_name(n->decl_type), n->text); break;
-            case AST_ARRDECL:
-                printf(" %s %s[%d]", type_name(n->decl_type), n->text, n->value); break;
-            case AST_NUM: case AST_CASE: printf(" %d", n->value); break;
+            case AST_NUM: printf(" %d", n->value); break;
             case AST_BOOL:  printf(" %s", n->value ? "true" : "false"); break;
-            case AST_ID: case AST_INDEX: case AST_CALL: case AST_PRINT_STR:
+            case AST_ID: case AST_CALL:
                 printf(" %s", n->text); break;
             case AST_BINOP: printf(" %s", opname(n->value)); break;
             default: break;
         }
         if (ast_is_expr(n)) printf("  : %s", type_name(n->type));            /* type infere   */
-        if (n->binding && (n->kind == AST_ID || n->kind == AST_INDEX))      /* symbole lie   */
+        if (n->binding && n->kind == AST_ID)      /* symbole lie   */
             printf("  -> %s", n->binding->level ? "locale" : "globale");
         printf("\n");
         ast_print(n->a, depth + 1); ast_print(n->b, depth + 1);
-        ast_print(n->c, depth + 1); ast_print(n->d, depth + 1);
+        ast_print(n->c, depth + 1);
     }
 }
 
 void ast_free(Ast *n) {
     while (n) {
         Ast *next = n->next;
-        ast_free(n->a); ast_free(n->b); ast_free(n->c); ast_free(n->d);
+        ast_free(n->a); ast_free(n->b); ast_free(n->c);
         free(n);                         /* text appartient a la table des symboles */
         n = next;
     }

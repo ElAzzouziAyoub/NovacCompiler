@@ -18,7 +18,7 @@
         fp - 12.. : locales et temporaires
 
    Appels systeme (ecall, numero dans a7) :
-        1 = afficher un entier   4 = afficher une chaine   5 = lire un entier
+        1 = afficher un entier   5 = lire un entier
        11 = afficher un caractere   10 = quitter
    ===================================================== */
 #include <stdio.h>
@@ -62,15 +62,15 @@ static void add_slot(const char *name, int offset) {
     nslots++;
 }
 
-/* reserve 'words' mots sous fp pour la variable 'name' */
-static void reserve(const char *name, int words) {
-    frame_size += 4 * words;
+/* reserve un mot sous fp pour la variable */
+static void reserve(const char *name) {
+    frame_size += 4;
     add_slot(name, -frame_size);
 }
 
 /* un temporaire (_t1, _t2...) recoit une place la premiere fois qu'on le voit */
 static void reserve_temp(const char *name) {
-    if (name[0] == '_' && find_slot(name) == -1) reserve(name, 1);
+    if (name[0] == '_' && find_slot(name) == -1) reserve(name);
 }
 
 /* ---------- acces a la memoire ---------- */
@@ -115,7 +115,7 @@ static void prologue(int start) {
             int num = atoi(q->a), count = atoi(q->b);
             add_slot(q->res, 4 * (count - 1 - num));
         }
-        if (q->op == 'D') reserve(q->res, atoi(q->a));   /* locale de a mots */
+        if (q->op == 'D') reserve(q->res);
         reserve_temp(q->res);
         reserve_temp(q->a);
         reserve_temp(q->b);
@@ -177,19 +177,9 @@ static void gen_quad(int i) {
         load("t0", q->a);
         instr("beqz t0, %s", q->res);
         break;
-    case 'T':                                       /* ifTrue a goto L */
-        load("t0", q->a);
-        instr("bnez t0, %s", q->res);
-        break;
     case 'p':                                       /* print a (entier) */
         load("a0", q->a);
         instr("li   a7, 1");
-        instr("ecall");
-        print_newline();
-        break;
-    case 's':                                       /* print "texte" */
-        instr("la   a0, str%d", i);
-        instr("li   a7, 4");
         instr("ecall");
         print_newline();
         break;
@@ -207,30 +197,12 @@ static void gen_quad(int i) {
     case 'C':                                       /* res = call f, n */
         instr("jal  f_%s", q->a);
         instr("addi sp, sp, %d", 4 * atoi(q->b));  /* retirer les n arguments */
-        if (q->res[0]) {                            /* le resultat est dans a0 */
-            instr("mv   t0, a0");
-            store(q->res);
-        }
-        break;
-    case 'R':                                       /* return a */
-        if (q->a[0]) load("a0", q->a);
-        instr("j    f_%s_ret", q->res);
-        break;
-    case 'X':                                       /* res = a[b] */
-        load("t1", q->b);
-        instr("slli t1, t1, 2");                    /* indice * 4 octets */
-        load_address(q->a);
-        instr("add  t2, t2, t1");
-        instr("lw   t0, 0(t2)");
+        instr("mv   t0, a0");
         store(q->res);
         break;
-    case 'Y':                                       /* res[a] = b */
-        load("t0", q->b);
-        load("t1", q->a);
-        instr("slli t1, t1, 2");
-        load_address(q->res);
-        instr("add  t2, t2, t1");
-        instr("sw   t0, 0(t2)");
+    case 'R':                                       /* return a */
+        load("a0", q->a);
+        instr("j    f_%s_ret", q->res);
         break;
     default:                                        /* operations et copies */
         gen_operation(q);
@@ -240,16 +212,13 @@ static void gen_quad(int i) {
 void gen_riscv(const char *filename) {
     out = fopen(filename, "w");
 
-    /* ----- .data : les variables globales, puis les chaines a afficher ----- */
+    /* ----- .data : les variables globales ----- */
     fprintf(out, ".data\n");
     for (int i = 0; i < ncode; i++) {
         Quad *q = &code[i];
         if (q->op != 'g') continue;
-        if (strcmp(q->a, "1") == 0) fprintf(out, "v_%s: .word %s\n", q->res, q->b);              /* variable */
-        else                        fprintf(out, "v_%s: .space %d\n", q->res, 4 * atoi(q->a));   /* tableau  */
+        fprintf(out, "v_%s: .word %s\n", q->res, q->a);
     }
-    for (int i = 0; i < ncode; i++)
-        if (code[i].op == 's') fprintf(out, "str%d: .asciz %s\n", i, code[i].a);   /* nom = numero du quadruplet */
 
     /* ----- .text : le point d'entree appelle main puis quitte ----- */
     fprintf(out, "\n.text\n.globl main\nmain:\n");

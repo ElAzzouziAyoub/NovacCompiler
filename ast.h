@@ -10,24 +10,16 @@
    Enfants de chaque sorte de noeud (next chaine les listes) :
      PROGRAM          a = premier element (declaration ou fonction)
      VARDECL          text = nom, decl_type, a = initialisation ou NULL
-     ARRDECL          text = nom, decl_type, value = taille
      FUNC             text = nom, decl_type = type de retour, a = 1er PARAM, b = BLOCK
      PARAM            text = nom, decl_type
      BLOCK            a = premiere instruction
-     ASSIGN           a = cible (ID ou INDEX), b = expression
-     PRINT            a = expression          PRINT_STR   text = chaine
-     READ             a = ID                  RETURN      a = expression ou NULL
-     BREAK, CONTINUE  -
+     ASSIGN           a = cible (ID), b = expression
+     PRINT            a = expression
+     READ             a = ID                  RETURN      a = expression
      IF               a = condition, b = alors, c = sinon ou NULL
      WHILE            a = condition, b = corps
-     DO               a = corps, b = condition
-     FOR              a = init, b = condition, c = increment, d = corps
-     SWITCH           a = expression, b = premier CASE / DEFAULT
-     CASE             value = constante, a = premiere instruction
-     DEFAULT          a = premiere instruction
      NUM, BOOL        value
      ID               text
-     INDEX            text = tableau, a = indice
      CALL             text = fonction, a = premier argument
      BINOP            value = operateur (+ - * / % < > l g e n & |), a, b
      NOT, NEG         a
@@ -36,21 +28,20 @@
 
 typedef enum {
     /* programme et declarations */
-    AST_PROGRAM, AST_VARDECL, AST_ARRDECL, AST_FUNC, AST_PARAM,
+    AST_PROGRAM, AST_VARDECL, AST_FUNC, AST_PARAM,
     /* instructions */
-    AST_BLOCK, AST_ASSIGN, AST_PRINT, AST_PRINT_STR, AST_READ, AST_RETURN,
-    AST_BREAK, AST_CONTINUE, AST_IF, AST_WHILE, AST_DO, AST_FOR,
-    AST_SWITCH, AST_CASE, AST_DEFAULT,
+    AST_BLOCK, AST_ASSIGN, AST_PRINT, AST_READ, AST_RETURN,
+    AST_IF, AST_WHILE,
     /* expressions (toujours en dernier : voir ast_is_expr) */
-    AST_NUM, AST_BOOL, AST_ID, AST_INDEX, AST_CALL, AST_BINOP, AST_NOT, AST_NEG
+    AST_NUM, AST_BOOL, AST_ID, AST_CALL, AST_BINOP, AST_NOT, AST_NEG
 } AstKind;
 
 typedef struct Ast {
     AstKind kind;
-    int     value;                       /* constante, operateur, taille, valeur du case */
-    char   *text;                        /* nom ou chaine                                */
+    int     value;                       /* constante ou operateur */
+    char   *text;                        /* nom                                */
     int     decl_type;                   /* type ecrit dans une declaration              */
-    struct Ast *a, *b, *c, *d, *next;
+    struct Ast *a, *b, *c, *next;
     int     line;                        /* position dans le source                      */
 
     /* annotations ajoutees par l'analyse semantique */
@@ -61,7 +52,7 @@ typedef struct Ast {
 Ast *ast_new(AstKind kind, int line);
 Ast *ast_node(AstKind kind, int line, Ast *a, Ast *b, Ast *c);
 Ast *ast_leaf(AstKind kind, int line, int value, char *text);
-Ast *ast_decl(AstKind kind, int line, int type, char *name, int size, Ast *init);
+Ast *ast_decl(AstKind kind, int line, int type, char *name, Ast *init);
 Ast *ast_binop(char op, int line, Ast *a, Ast *b);
 Ast *ast_append(Ast *list, Ast *x);      /* ajoute x a la fin de la liste chainee */
 int  ast_is_expr(const Ast *n);

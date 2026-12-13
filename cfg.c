@@ -6,11 +6,11 @@
    Etape 1. Trouver les LEADERS (= premiere instruction d'un bloc) :
             - la premiere instruction de la fonction
             - chaque label            (on peut y arriver par un saut)
-            - chaque instruction qui suit un goto / ifFalse / ifTrue / return
+            - chaque instruction qui suit un goto / ifFalse / return
    Etape 2. Un BLOC DE BASE va d'un leader jusqu'au leader suivant.
    Etape 3. Les ARETES (qui peut s'executer apres ce bloc ?), selon sa derniere instruction :
             - goto L           -> le bloc de L
-            - ifFalse/ifTrue L -> le bloc de L, et aussi le bloc suivant
+            - ifFalse L -> le bloc de L, et aussi le bloc suivant
             - return           -> la sortie de la fonction
             - autre            -> le bloc suivant
    Etape 4. En partant du premier bloc, on marque les blocs ATTEIGNABLES.
@@ -26,7 +26,7 @@ static int block_of[5000];          /* block_of[i] = numero du bloc du quadruple
 
 /* les instructions apres lesquelles un nouveau bloc commence */
 static int is_jump(char op) {
-    return op == 'G' || op == 'F' || op == 'T' || op == 'R';
+    return op == 'G' || op == 'F' || op == 'R';
 }
 
 /* numero du bloc qui contient "label:" */
@@ -85,7 +85,7 @@ static void build_function(const char *name, int first, int last) {
         Quad  *q  = &code[b->last];                /* derniere instruction du bloc */
         if (q->op == 'G') {
             add_edge(b, block_of_label(q->res));
-        } else if (q->op == 'F' || q->op == 'T') {
+        } else if (q->op == 'F') {
             add_edge(b, block_of_label(q->res));   /* on saute...            */
             add_next(b, k);                        /* ...ou on continue      */
         } else if (q->op == 'R') {

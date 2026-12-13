@@ -21,13 +21,13 @@ void yyerror(const char *s) { error("Erreur syntaxique : %s", s); }
 %union { int n; char *s; Ast *node; }
 
 %token <n> NUM
-%token <s> ID STRING
-%token INT BOOL VOID TRUE FALSE IF ELSE WHILE FOR DO SWITCH CASE DEFAULT
-%token BREAK CONTINUE RETURN PRINT READ
+%token <s> ID
+%token INT BOOL TRUE FALSE IF ELSE WHILE
+%token RETURN PRINT READ
 %token EQ NE LE GE AND OR
 %type  <n>    type
 %type  <node> items item decl func params param_list param block stmts stmt assign
-%type  <node> if_stmt else_part while_stmt do_stmt for_stmt switch_stmt cases default_opt
+%type  <node> if_stmt else_part while_stmt
 %type  <node> call args arg_list expr
 
 /* priorites : de la plus faible a la plus forte */
@@ -57,14 +57,12 @@ type      : INT                             { $$ = T_INT; }
           ;
 
 /* ================= Declarations ================= */
-decl      : type ID ';'                     { $$ = ast_decl(AST_VARDECL, @2.first_line, $1, $2, 1, NULL); }
-          | type ID '=' expr ';'            { $$ = ast_decl(AST_VARDECL, @2.first_line, $1, $2, 1, $4); }
-          | type ID '[' NUM ']' ';'         { $$ = ast_decl(AST_ARRDECL, @2.first_line, $1, $2, $4, NULL); }
+decl      : type ID ';'                     { $$ = ast_decl(AST_VARDECL, @2.first_line, $1, $2, NULL); }
+          | type ID '=' expr ';'            { $$ = ast_decl(AST_VARDECL, @2.first_line, $1, $2, $4); }
           ;
 
 /* ================= Fonctions ================= */
-func      : type ID '(' params ')' block    { $$ = ast_decl(AST_FUNC, @2.first_line, $1, $2, 0, $4); $$->b = $6; }
-          | VOID ID '(' params ')' block    { $$ = ast_decl(AST_FUNC, @2.first_line, T_VOID, $2, 0, $4); $$->b = $6; }
+func      : type ID '(' params ')' block    { $$ = ast_decl(AST_FUNC, @2.first_line, $1, $2, $4); $$->b = $6; }
           ;
 
 params    : param_list
@@ -75,7 +73,7 @@ param_list: param_list ',' param            { $$ = ast_append($1, $3); }
           | param
           ;
 
-param     : type ID                         { $$ = ast_decl(AST_PARAM, @2.first_line, $1, $2, 1, NULL); }
+param     : type ID                         { $$ = ast_decl(AST_PARAM, @2.first_line, $1, $2, NULL); }
           ;
 
 /* ================= Instructions ================= */
@@ -90,26 +88,17 @@ stmt      : decl
           | assign ';'
           | call ';'
           | PRINT expr ';'                  { $$ = ast_node(AST_PRINT, @1.first_line, $2, NULL, NULL); }
-          | PRINT STRING ';'                { $$ = ast_leaf(AST_PRINT_STR, @1.first_line, 0, $2); }
           | READ ID ';'                     { $$ = ast_node(AST_READ, @1.first_line,
                                                             ast_leaf(AST_ID, @2.first_line, 0, $2), NULL, NULL); }
-          | RETURN ';'                      { $$ = ast_node(AST_RETURN, @1.first_line, NULL, NULL, NULL); }
           | RETURN expr ';'                 { $$ = ast_node(AST_RETURN, @1.first_line, $2, NULL, NULL); }
-          | BREAK ';'                       { $$ = ast_new(AST_BREAK, @1.first_line); }
-          | CONTINUE ';'                    { $$ = ast_new(AST_CONTINUE, @1.first_line); }
           | if_stmt
           | while_stmt
-          | do_stmt
-          | for_stmt
-          | switch_stmt
           | block
           | error ';'                       { $$ = NULL; yyerrok; }      /* reprise apres une erreur */
           ;
 
 assign    : ID '=' expr                     { $$ = ast_node(AST_ASSIGN, @1.first_line,
                                                             ast_leaf(AST_ID, @1.first_line, 0, $1), $3, NULL); }
-          | ID '[' expr ']' '=' expr        { Ast *t = ast_leaf(AST_INDEX, @1.first_line, 0, $1); t->a = $3;
-                                              $$ = ast_node(AST_ASSIGN, @1.first_line, t, $6, NULL); }
           ;
 
 /* ---- if / else if / else ---- */
@@ -124,27 +113,6 @@ else_part : block
 
 while_stmt: WHILE '(' expr ')' block        { $$ = ast_node(AST_WHILE, @1.first_line, $3, $5, NULL); }
           ;
-
-do_stmt   : DO block WHILE '(' expr ')' ';' { $$ = ast_node(AST_DO, @1.first_line, $2, $5, NULL); }
-          ;
-
-for_stmt  : FOR '(' assign ';' expr ';' assign ')' block
-                                            { $$ = ast_node(AST_FOR, @1.first_line, $3, $5, $7); $$->d = $9; }
-          ;
-
-/* ---- switch (x) { case 1: ... default: ... } ---- */
-switch_stmt: SWITCH '(' expr ')' '{' cases default_opt '}'
-                                            { $$ = ast_node(AST_SWITCH, @1.first_line, $3, ast_append($6, $7), NULL); }
-           ;
-
-cases     : cases CASE NUM ':' stmts        { Ast *c = ast_leaf(AST_CASE, @2.first_line, $3, NULL); c->a = $5;
-                                              $$ = ast_append($1, c); }
-          | /* vide */                      { $$ = NULL; }
-          ;
-
-default_opt: DEFAULT ':' stmts              { $$ = ast_node(AST_DEFAULT, @1.first_line, $3, NULL, NULL); }
-           | /* vide */                     { $$ = NULL; }
-           ;
 
 /* ================= Expressions ================= */
 call      : ID '(' args ')'                 { $$ = ast_leaf(AST_CALL, @1.first_line, 0, $1); $$->a = $3; }
@@ -178,7 +146,6 @@ expr      : expr '+' expr                   { $$ = ast_binop('+', @2.first_line,
           | TRUE                            { $$ = ast_leaf(AST_BOOL, @1.first_line, 1, NULL); }
           | FALSE                           { $$ = ast_leaf(AST_BOOL, @1.first_line, 0, NULL); }
           | ID                              { $$ = ast_leaf(AST_ID, @1.first_line, 0, $1); }
-          | ID '[' expr ']'                 { $$ = ast_leaf(AST_INDEX, @1.first_line, 0, $1); $$->a = $3; }
           | call
           ;
 %%

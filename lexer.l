@@ -20,19 +20,11 @@ ID      {LETTER}({LETTER}|{DIGIT}|_)*
  /* ---- mots-cles ---- */
 "int"       { return INT; }
 "bool"      { return BOOL; }
-"void"      { return VOID; }
 "true"      { return TRUE; }
 "false"     { return FALSE; }
 "if"        { return IF; }
 "else"      { return ELSE; }
 "while"     { return WHILE; }
-"for"       { return FOR; }
-"do"        { return DO; }
-"switch"    { return SWITCH; }
-"case"      { return CASE; }
-"default"   { return DEFAULT; }
-"break"     { return BREAK; }
-"continue"  { return CONTINUE; }
 "return"    { return RETURN; }
 "print"     { return PRINT; }
 "read"      { return READ; }
@@ -44,16 +36,13 @@ ID      {LETTER}({LETTER}|{DIGIT}|_)*
 ">="        { return GE; }
 "&&"        { return AND; }
 "||"        { return OR; }
-[-+*/%=<>!(){}\[\];:,]   { return yytext[0]; }
+[-+*/%=<>!(){};,]   { return yytext[0]; }
 
- /* ---- nombres, identificateurs, chaines ---- */
+ /* ---- nombres, identificateurs ---- */
 {DIGIT}+{LETTER}({LETTER}|{DIGIT}|_)*   { lex_error("identificateur invalide"); }
 {DIGIT}+    { yylval.n = atoi(yytext); return NUM; }
 {ID}        { if (yyleng > 31) lex_error("identificateur trop long");
               yylval.s = strdup(yytext); return ID; }
-\"[^"\n]*\" { yylval.s = strdup(yytext); return STRING; }
-\"[^"\n]*   { lex_error("chaine non fermee"); }
-
 [ \t\r\n]+  ;
 .           { lex_error("caractere inconnu"); }
 %%

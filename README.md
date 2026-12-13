@@ -95,7 +95,7 @@ PROGRAM
 
 --- Code intermediaire (quadruplets) ---
    5  func main
-   6      local i[1]
+   6      local i
    7      i = 0
    8  L1:
    9      _t2 = i < 3
@@ -129,12 +129,10 @@ Dans RARS, le programme affiche `0`, `1` et `4`, un nombre par ligne.
 ```c
 int  x;                 // entier (initialisé à 0)
 bool fini = false;      // booléen : true / false
-int  tab[10];           // tableau à une dimension
 ```
 
 - Une variable **globale** ne peut être initialisée que par une constante.
 - Une variable **locale** cache une globale du même nom.
-- Les tableaux ne sont pas initialisables à la déclaration.
 
 ### Fonctions
 
@@ -142,34 +140,26 @@ int  tab[10];           // tableau à une dimension
 int max(int a, int b) {
     if (a > b) { return a; } else { return b; }
 }
-
-void afficher(int n) { print n; }
 ```
 
-- Types de retour : `int`, `bool` ou `void`. Paramètres : `int` ou `bool` (10 au plus).
+- Paramètres et valeurs de retour de type `int` ou `bool` (10 paramètres au plus).
 - La récursivité est permise. Une fonction doit être déclarée **avant** d'être appelée.
-- Le programme commence par `int main()` (sans paramètres), qui est obligatoire.
+- Le point d’entrée est la fonction obligatoire `main()`, sans paramètres. Les exemples utilisent `int main()`.
 
 ### Instructions
 
 ```c
-x = 3;  tab[i] = x;                     // affectation
-print x;  print "texte";                // affichage (un retour à la ligne est ajouté)
-read x;                                 // lecture d'un entier au clavier
+x = 3;                  // affectation
+print x;                // affiche un entier ou un booléen (0 ou 1)
+read x;                 // lit un entier au clavier
 
-if (c) { ... } else if (d) { ... } else { ... }
-while (c) { ... }
-do { ... } while (c);
-for (i = 0; i < n; i = i + 1) { ... }
-switch (x) { case 1: ... break; case 2: ... default: ... }
-
-break;  continue;  return;  return e;
+if (x > 0) { ... } else { ... }
+while (x > 0) { ... }
+return x;
 ```
 
-- Les accolades sont **obligatoires** après `if`, `else`, `while`, `for` et `do`.
-- Les conditions doivent être de type `bool` (écrire `if (x != 0)`, pas `if (x)`).
-- `switch` porte sur un `int`. Sans `break`, l'exécution continue dans le `case` suivant, comme en C.
-- Dans un `for`, l'initialisation et l'incrément sont des affectations.
+- Les conditions doivent être de type `bool` et les accolades sont obligatoires autour des blocs.
+- Une chaîne de conditions s’écrit avec `else if`. Une fonction renvoie une expression de son type déclaré.
 
 ### Opérateurs (du moins au plus prioritaire)
 
@@ -207,9 +197,9 @@ Ligne 3 : Erreur semantique : 'y' non declare
 
 | Phase | Exemples d'erreurs détectées |
 |---|---|
-| Lexicale | caractère inconnu (`$`), identificateur invalide (`12abc`), identificateur de plus de 31 caractères, chaîne non fermée |
+| Lexicale | caractère inconnu (`$`), identificateur invalide (`12abc`), identificateur de plus de 31 caractères |
 | Syntaxique | `while (x > ) { }`, `;` manquant… Le parser reprend au `;` suivant. |
-| Sémantique | nom non déclaré ou déjà déclaré, type incorrect, variable utilisée comme tableau ou l'inverse, mauvais nombre ou type d'arguments, fonction `void` utilisée comme valeur, `return` incorrect, `break` / `continue` hors boucle, indice constant hors limites, `case` en double, `main` absente |
+| Sémantique | nom non déclaré ou déjà déclaré, type incorrect, mauvais nombre ou type d’arguments, type de retour incorrect, `main` absente |
 
 Le CFG permet en plus un **avertissement**, qui n'arrête pas la compilation :
 
@@ -234,12 +224,12 @@ Attention : Ligne 2 : la fonction 'sign' peut se terminer sans return
 | `ir.h`, `ir.c` | 4. Code intermédiaire | quadruplets, temporaires, labels, affichage |
 | `cfg.c` | 4b. CFG | leaders, **blocs de base**, arêtes, blocs atteignables, export `cfg.dot` |
 | `codegen.c` | 5. Génération | quadruplets → **RISC-V** (`out.s`), sans le code mort |
-| `test.nc` | | programme correct qui utilise tout le langage |
+| `test.nc` | | programme correct avec variables, fonctions, `if/else` et `while` |
 | `test_erreur.nc` | | programme rempli d'erreurs |
 
 ### Détails du code RISC-V produit
 
 - Les globales sont dans `.data` (étiquette `v_nom`). Les locales, les paramètres et les temporaires sont sur la pile, à `fp + décalage`.
 - Les arguments sont empilés par l'appelant, et la valeur de retour est dans `a0`.
-- Les entrées/sorties utilisent les appels système RARS (`ecall`, numéro dans `a7`) : 1 = afficher un entier, 4 = afficher une chaîne, 5 = lire un entier, 11 = afficher un caractère, 10 = quitter.
+- Les entrées/sorties utilisent les appels système RARS (`ecall`, numéro dans `a7`) : 1 = afficher un entier, 5 = lire un entier, 11 = afficher un caractère, 10 = quitter.
 - `mul`, `div` et `rem` demandent l'extension M de RISC-V, que RARS prend en charge.
