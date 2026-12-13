@@ -28,12 +28,11 @@ void  print_ir(void);
 
 /* ---------- 4b. BLOCS DE BASE ET GRAPHE DE FLOT DE CONTROLE (cfg.c) ---------- */
 typedef struct {
-    int first, last;                      /* quadruplets first..last                 */
-    int succ[2], nsucc;                   /* successeurs (saut et/ou suite)          */
-    int to_exit;                          /* va vers la sortie (return ou fin)       */
-    int falls_off;                        /* atteint la fin de la fonction sans return */
-    int reachable;                        /* atteignable depuis l'entree             */
-    const char *func;
+    int first, last;                      /* le bloc va du quadruplet first au quadruplet last */
+    int succ[2], nsucc;                   /* blocs qui peuvent s'executer juste apres          */
+    int to_exit;                          /* 1 si on peut sortir de la fonction apres ce bloc  */
+    int reachable;                        /* 1 si on peut l'atteindre depuis le debut          */
+    const char *func;                     /* nom de la fonction                                */
 } Block;
 
 extern Block blocks[];

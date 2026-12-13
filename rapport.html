@@ -407,7 +407,7 @@ par la première instruction et on n'en sort que par la dernière. Pour chaque f
 d'abord les <b>leaders</b>, c'est-à-dire les premières instructions des blocs :</p>
 <ol>
 <li>la première instruction de la fonction ;</li>
-<li>chaque label (destination d'un saut). Plusieurs labels qui se suivent restent dans le même bloc ;</li>
+<li>chaque label (destination d'un saut) ;</li>
 <li>chaque instruction qui suit un saut (<code>goto</code>, <code>ifFalse</code>, <code>ifTrue</code>) ou un <code>return</code>.</li>
 </ol>
 <p>Un bloc va d'un leader jusqu'au leader suivant (exclu).</p>
@@ -439,8 +439,8 @@ compilateur affiche un avertissement :
 peut jamais s'exécuter (bloc B9). Le bloc B11 (<code>L4:</code>) n'est atteint que depuis B9 : il est donc mort lui aussi. Le
 CFG de <code>remplir</code> montre une boucle <code>for</code>, qui devient un cycle B13 → B14 → B15 → B13 :</p>
 <pre><code>func max :                                  func remplir :
-    B7   [37-40]   -&gt; B10, B8                   B12  [48-51]   -&gt; B13
-    B8   [41-41]   -&gt; sortie                    B13  [52-54]   -&gt; B16, B14
+    B7   [37-40]   -&gt; B10 B8                    B12  [48-51]   -&gt; B13
+    B8   [41-41]   -&gt; sortie                    B13  [52-54]   -&gt; B16 B14
     B9   [42-42]   -&gt; B11   (inaccessible)      B14  [55-58]   -&gt; B15
     B10  [43-44]   -&gt; sortie                    B15  [59-62]   -&gt; B13
     B11  [45-45]   -&gt; sortie (inaccessible)     B16  [63-63]   -&gt; sortie</code></pre>

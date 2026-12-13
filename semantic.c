@@ -11,14 +11,24 @@
 #include "ast.h"
 #include "ir.h"                                  /* opname */
 
-static Symbol *cur_func = NULL;                  /* fonction en cours                  */
-static int loops = 0, breakables = 0;            /* profondeur boucles / boucles+switch */
+static Symbol *cur_func = NULL;      /* fonction en cours (pour verifier les return)        */
+static int in_loop = 0;              /* > 0 si on est dans une boucle   (continue permis)   */
+static int in_loop_or_switch = 0;    /* > 0 dans une boucle ou un switch (break permis)     */
 
 static int  check_expr(Ast *e);
 static void check_stmt(Ast *s);
-static void check_stmts(Ast *s) { for (; s; s = s->next) check_stmt(s); }
+static void check_stmts(Ast *s) {    /* une liste d'instructions */
+    while (s) {
+        check_stmt(s);
+        s = s->next;
+    }
+}
 
-static int set_type(Ast *e, int t) { e->type = t; return t; }
+/* annote le noeud avec son type, et renvoie ce type */
+static int set_type(Ast *e, int t) {
+    e->type = t;
+    return t;
+}
 
 static void check_cond(Ast *c, const char *where) {
     check_type(check_expr(c), T_BOOL, where, c->line);
@@ -30,17 +40,20 @@ static void check_index(Symbol *s, Ast *i) {
         error_at(i->line, "Erreur semantique : indice %d hors limites pour '%s' (taille %d)", i->value, s->name, s->size);
 }
 
-/* appel : nombre et types des arguments compares a la declaration */
+/* appel : le nombre et le type des arguments doivent correspondre a la declaration */
 static int check_call(Ast *e) {
-    int n = 0, targ[10];
-    for (Ast *x = e->a; x; x = x->next) { int t = check_expr(x); if (n < 10) targ[n] = t; n++; }
     Symbol *f = use(e->text, K_FUNC, e->line);
     e->binding = f;
+
+    int n = 0;                                    /* nombre d'arguments */
+    for (Ast *arg = e->a; arg; arg = arg->next) {
+        int t = check_expr(arg);
+        if (f && n < f->nparams) check_type(t, f->ptypes[n], "argument", arg->line);
+        n++;
+    }
     if (!f) return set_type(e, T_ERR);
     if (n != f->nparams)
         error_at(e->line, "Erreur semantique : '%s' attend %d argument(s), %d donne(s)", e->text, f->nparams, n);
-    else
-        for (int i = 0; i < n; i++) check_type(targ[i], f->ptypes[i], "argument", e->line);
     return set_type(e, f->type);
 }
 
@@ -134,10 +147,10 @@ static void check_stmt(Ast *s) {
             check_type(check_expr(s->a), cur_func->type, "return", s->line);
         break;
     case AST_BREAK:
-        if (!breakables) error_at(s->line, "Erreur semantique : break hors d'une boucle ou d'un switch");
+        if (!in_loop_or_switch) error_at(s->line, "Erreur semantique : break hors d'une boucle ou d'un switch");
         break;
     case AST_CONTINUE:
-        if (!loops) error_at(s->line, "Erreur semantique : continue hors d'une boucle");
+        if (!in_loop) error_at(s->line, "Erreur semantique : continue hors d'une boucle");
         break;
     case AST_IF:
         check_cond(s->a, "condition du if");
@@ -146,29 +159,36 @@ static void check_stmt(Ast *s) {
         break;
     case AST_WHILE:
         check_cond(s->a, "condition du while");
-        loops++; breakables++; check_stmt(s->b); loops--; breakables--;
+        in_loop++; in_loop_or_switch++;
+        check_stmt(s->b);
+        in_loop--; in_loop_or_switch--;
         break;
     case AST_DO:
-        loops++; breakables++; check_stmt(s->a); loops--; breakables--;
+        in_loop++; in_loop_or_switch++;
+        check_stmt(s->a);
+        in_loop--; in_loop_or_switch--;
         check_cond(s->b, "condition du do-while");
         break;
     case AST_FOR:
         check_assign(s->a);
         check_cond(s->b, "condition du for");
         check_assign(s->c);
-        loops++; breakables++; check_stmt(s->d); loops--; breakables--;
+        in_loop++; in_loop_or_switch++;
+        check_stmt(s->d);
+        in_loop--; in_loop_or_switch--;
         break;
     case AST_SWITCH:
         check_type(check_expr(s->a), T_INT, "switch", s->line);
-        breakables++;
+        in_loop_or_switch++;
         for (Ast *c = s->b; c; c = c->next) {
-            if (c->kind == AST_CASE)
-                for (Ast *o = s->b; o != c; o = o->next)
-                    if (o->kind == AST_CASE && o->value == c->value)
-                        error_at(c->line, "Erreur semantique : case %d en double", c->value);
+            /* on compare ce case avec tous ceux d'avant */
+            for (Ast *before = s->b; before != c; before = before->next) {
+                if (c->kind == AST_CASE && before->kind == AST_CASE && before->value == c->value)
+                    error_at(c->line, "Erreur semantique : case %d en double", c->value);
+            }
             check_stmts(c->a);
         }
-        breakables--;
+        in_loop_or_switch--;
         break;
     case AST_BLOCK: check_stmts(s->a); break;
     default: break;
