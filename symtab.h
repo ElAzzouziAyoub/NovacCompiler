@@ -6,8 +6,6 @@
 enum { T_ERR, T_INT, T_BOOL, T_VOID };     /* T_ERR : evite les erreurs en cascade */
 enum { K_VAR, K_ARR, K_FUNC };             /* sortes de symboles                  */
 
-typedef struct { char *s; int t; } Expr;   /* expression : nom du resultat + type */
-
 typedef struct {
     char *name;
     int kind, type, size, level;           /* level 0 = global, 1 = local         */
@@ -15,11 +13,14 @@ typedef struct {
 } Symbol;
 
 extern int errors, level;
-void    error(const char *fmt, ...);
+void    error(const char *fmt, ...);                 /* ligne courante du lexer */
+void    error_at(int line, const char *fmt, ...);    /* ligne d'un noeud de l'AST */
+void    warning_at(int line, const char *fmt, ...);
+const char *type_name(int t);
 Symbol *lookup(const char *name);
-Symbol *declare(char *name, int kind, int type, int size);
-Symbol *use(const char *name, int kind);
+Symbol *declare(char *name, int kind, int type, int size, int line);
+Symbol *use(const char *name, int kind, int line);
 void    enter_scope(void);
 void    leave_scope(void);
-void    check_type(int got, int want, const char *where);
+void    check_type(int got, int want, const char *where, int line);
 #endif

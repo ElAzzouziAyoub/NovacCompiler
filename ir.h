@@ -1,3 +1,5 @@
+#ifndef IR_H
+#define IR_H
 /* =====================================================
    4. CODE INTERMEDIAIRE : quadruplets  (op, res, a, b)
    -----------------------------------------------------
@@ -20,9 +22,27 @@ extern int  ncode;
 void  emit(char op, const char *res, const char *a, const char *b);
 char *newtemp(void);
 char *newlabel(void);
-int   here(void);
-void  move_to_end(int start, int end);
 const char *opname(char op);
+void  format_quad(int i, char *buf);      /* texte lisible du quadruplet i */
 void  print_ir(void);
 
+/* ---------- 4b. BLOCS DE BASE ET GRAPHE DE FLOT DE CONTROLE (cfg.c) ---------- */
+typedef struct {
+    int first, last;                      /* quadruplets first..last                 */
+    int succ[2], nsucc;                   /* successeurs (saut et/ou suite)          */
+    int to_exit;                          /* va vers la sortie (return ou fin)       */
+    int falls_off;                        /* atteint la fin de la fonction sans return */
+    int reachable;                        /* atteignable depuis l'entree             */
+    const char *func;
+} Block;
+
+extern Block blocks[];
+extern int   nblocks;
+void  build_cfg(void);
+void  print_cfg(void);
+void  write_dot(const char *filename);
+int   quad_reachable(int i);              /* faux si le quadruplet est du code mort  */
+int   func_falls_off(const char *func);   /* la fonction peut finir sans return ?    */
+
 void  gen_riscv(const char *filename);   /* 5. GENERATION RISC-V (codegen.c) */
+#endif

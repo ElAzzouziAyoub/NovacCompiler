@@ -1,7 +1,7 @@
 /* =====================================================
-   5. GENERATION DE CODE RISC-V (a partir du code intermediaire)
+   5. GENERATION DE CODE RISC-V (a partir du code intermediaire et du CFG)
    -----------------------------------------------------
-   Format RARS / Venus. Appels systeme (ecall) :
+   Format RARS. Appels systeme (ecall) :
      a7=1 print int   a7=4 print string   a7=5 read int   a7=11 print char   a7=10 exit
    Memoire :
      - variables globales  -> .data  (etiquette v_nom)
@@ -66,7 +66,6 @@ static void epilogue(const char *name) {
 
 void gen_riscv(const char *filename) {
     out = fopen(filename, "w");
-    int nstr = 0;
 
     /* ----- .data : globales puis chaines ----- */
     fprintf(out, ".data\n");
@@ -77,11 +76,10 @@ void gen_riscv(const char *filename) {
         else                    fprintf(out, "v_%s: .space %d\n", q->res, 4 * atoi(q->a));
     }
     for (int i = 0; i < ncode; i++)
-        if (code[i].op == 's') fprintf(out, "str%d: .asciz %s\n", nstr++, code[i].a);
+        if (code[i].op == 's') fprintf(out, "str%d: .asciz %s\n", i, code[i].a);   /* nom = numero du quadruplet */
 
     /* ----- .text : point d'entree, puis une traduction par quadruplet ----- */
     fprintf(out, "\n.text\n.globl main\nmain:\n    jal  f_main\n    li   a7, 10\n    ecall\n");
-    nstr = 0;
     for (int i = 0; i < ncode; i++) {
         Quad *q = &code[i];
         switch (q->op) {
@@ -89,14 +87,16 @@ void gen_riscv(const char *filename) {
             case 'f': prologue(i); continue;
             case 'E': epilogue(q->res); continue;
         }
-        fprintf(out, "    # %c %s %s %s\n", q->op, q->res, q->a, q->b);
+        if (!quad_reachable(i)) continue;              /* bloc inaccessible du CFG : code mort */
+        char text[256]; format_quad(i, text);
+        fprintf(out, "    # %s\n", text);                  /* rappel du quadruplet traduit */
         switch (q->op) {
             case 'L': fprintf(out, "%s:\n", q->res); continue;
             case 'G': fprintf(out, "    j    %s\n", q->res); continue;
             case 'F': load("t0", q->a); fprintf(out, "    beqz t0, %s\n", q->res); continue;
             case 'T': load("t0", q->a); fprintf(out, "    bnez t0, %s\n", q->res); continue;
             case 'p': load("a0", q->a); fprintf(out, "    li   a7, 1\n    ecall\n"); newline(); continue;
-            case 's': fprintf(out, "    la   a0, str%d\n    li   a7, 4\n    ecall\n", nstr++); newline(); continue;
+            case 's': fprintf(out, "    la   a0, str%d\n    li   a7, 4\n    ecall\n", i); newline(); continue;
             case 'r': fprintf(out, "    li   a7, 5\n    ecall\n    mv   t0, a0\n"); store(q->res); continue;
             case 'P': load("t0", q->a); fprintf(out, "    addi sp, sp, -4\n    sw   t0, 0(sp)\n"); continue;
             case 'C': fprintf(out, "    jal  f_%s\n    addi sp, sp, %d\n", q->a, 4 * atoi(q->b));

@@ -11,15 +11,6 @@ void emit(char op, const char *res, const char *a, const char *b) {
 }
 char *newtemp(void)  { static int t = 0; char *s = malloc(16); sprintf(s, "_t%d", ++t); return s; }
 char *newlabel(void) { static int l = 0; char *s = malloc(16); sprintf(s, "L%d", ++l); return s; }
-int   here(void)     { return ncode; }
-
-/* deplace code[start..end) a la fin (sert pour l'increment du for) */
-void move_to_end(int start, int end) {
-    int k = end - start; Quad tmp[200];
-    memcpy(tmp, &code[start], k * sizeof(Quad));
-    memmove(&code[start], &code[end], (ncode - end) * sizeof(Quad));
-    memcpy(&code[ncode - k], tmp, k * sizeof(Quad));
-}
 
 const char *opname(char op) {
     switch (op) { case 'l': return "<="; case 'g': return ">="; case 'e': return "==";
@@ -27,31 +18,40 @@ const char *opname(char op) {
     static char s[2]; s[0] = op; return s;
 }
 
+void format_quad(int i, char *buf) {
+    Quad *q = &code[i];
+    switch (q->op) {
+        case 'g': sprintf(buf, "global %s[%s] = %s", q->res, q->a, q->b); break;
+        case 'f': sprintf(buf, "func %s", q->res); break;
+        case 'E': sprintf(buf, "endfunc %s", q->res); break;
+        case 'A': sprintf(buf, "param %s", q->res); break;
+        case 'D': sprintf(buf, "local %s[%s]", q->res, q->a); break;
+        case 'L': sprintf(buf, "%s:", q->res); break;
+        case 'G': sprintf(buf, "goto %s", q->res); break;
+        case 'F': sprintf(buf, "ifFalse %s goto %s", q->a, q->res); break;
+        case 'T': sprintf(buf, "ifTrue %s goto %s", q->a, q->res); break;
+        case 'p': case 's': sprintf(buf, "print %s", q->a); break;
+        case 'r': sprintf(buf, "read %s", q->res); break;
+        case 'P': sprintf(buf, "arg %s", q->a); break;
+        case 'C': sprintf(buf, "%s%scall %s, %s", q->res, q->res[0] ? " = " : "", q->a, q->b); break;
+        case 'R': sprintf(buf, "return %s", q->a); break;
+        case 'X': sprintf(buf, "%s = %s[%s]", q->res, q->a, q->b); break;
+        case 'Y': sprintf(buf, "%s[%s] = %s", q->res, q->a, q->b); break;
+        case '=': sprintf(buf, "%s = %s", q->res, q->a); break;
+        case '!': sprintf(buf, "%s = !%s", q->res, q->a); break;
+        case 'm': sprintf(buf, "%s = -%s", q->res, q->a); break;
+        default:  sprintf(buf, "%s = %s %s %s", q->res, q->a, opname(q->op), q->b);
+    }
+}
+
 void print_ir(void) {
-    printf("--- Code intermediaire ---\n");
+    char buf[256];
+    printf("\n--- Code intermediaire (quadruplets) ---\n");
     for (int i = 0; i < ncode; i++) {
-        Quad *q = &code[i];
-        switch (q->op) {
-            case 'g': printf("global %s[%s] = %s\n", q->res, q->a, q->b); break;
-            case 'f': printf("\nfunc %s:\n", q->res); break;
-            case 'E': printf("endfunc %s\n", q->res); break;
-            case 'A': printf("    param %s\n", q->res); break;
-            case 'D': printf("    local %s[%s]\n", q->res, q->a); break;
-            case 'L': printf("  %s:\n", q->res); break;
-            case 'G': printf("    goto %s\n", q->res); break;
-            case 'F': printf("    ifFalse %s goto %s\n", q->a, q->res); break;
-            case 'T': printf("    ifTrue %s goto %s\n", q->a, q->res); break;
-            case 'p': case 's': printf("    print %s\n", q->a); break;
-            case 'r': printf("    read %s\n", q->res); break;
-            case 'P': printf("    arg %s\n", q->a); break;
-            case 'C': printf("    %s%scall %s, %s\n", q->res, q->res[0] ? " = " : "", q->a, q->b); break;
-            case 'R': printf("    return %s\n", q->a); break;
-            case 'X': printf("    %s = %s[%s]\n", q->res, q->a, q->b); break;
-            case 'Y': printf("    %s[%s] = %s\n", q->res, q->a, q->b); break;
-            case '=': printf("    %s = %s\n", q->res, q->a); break;
-            case '!': printf("    %s = !%s\n", q->res, q->a); break;
-            case 'm': printf("    %s = -%s\n", q->res, q->a); break;
-            default:  printf("    %s = %s %s %s\n", q->res, q->a, opname(q->op), q->b);
-        }
+        format_quad(i, buf);
+        char op = code[i].op;
+        if (op == 'f')                  printf("\n%4d  %s\n", i, buf);
+        else if (op == 'g' || op == 'E' || op == 'L') printf("%4d  %s\n", i, buf);
+        else                            printf("%4d      %s\n", i, buf);
     }
 }

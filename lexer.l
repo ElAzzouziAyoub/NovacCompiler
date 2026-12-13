@@ -5,6 +5,7 @@
 #include <string.h>
 #include "parser.tab.h"
 void lex_error(const char *msg) { error("Erreur lexicale : %s '%s'", msg, yytext); }
+#define YY_USER_ACTION yylloc.first_line = yylloc.last_line = yylineno;   /* position pour l'AST */
 %}
 %option noyywrap nounput noinput yylineno
 

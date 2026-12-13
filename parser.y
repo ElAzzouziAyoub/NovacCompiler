@@ -1,135 +1,34 @@
 %{
 /* =====================================================
    2. ANALYSE SYNTAXIQUE : la grammaire de NovaC
-      Chaque regle appelle aussi :
-        - l'analyse semantique (symtab.c : declare, use, check_type)
-        - la generation du code intermediaire (ir.c : emit)
+      Chaque regle construit un noeud de l'AST (ast.c).
+      Aucune verification ni generation ici : elles se font
+      ensuite, par des parcours de l'arbre (semantic.c, irgen.c).
    ===================================================== */
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <ctype.h>
-#include "symtab.h"
+#include "ast.h"
 #include "ir.h"
 
 int yylex(void);
 extern FILE *yyin;
 void yyerror(const char *s) { error("Erreur syntaxique : %s", s); }
-
-/* ---------- boucles et switch : piles des labels de break / continue ---------- */
-char *brk[50], *cnt[50]; int nbrk = 0, ncnt = 0;
-void push_loop(char *b, char *c) { brk[nbrk++] = b; cnt[ncnt++] = c; }
-void pop_loop(void)              { nbrk--; ncnt--; }
-
-char *sw_val[50], *sw_next[50]; int nsw = 0;   /* valeur testee, label du prochain test */
-
-/* ---------- fonctions ---------- */
-Symbol *cur_func = NULL;                        /* fonction en cours de compilation */
-char *pname[10]; int ptype[10], np = 0;         /* parametres lus dans l'en-tete     */
-int nargs[50], argt[50][10], ncall = 0;         /* appels (imbriques) en cours       */
-
-/* ---------- aides ---------- */
-Expr mk(char *s, int t) { Expr e = { s, t }; return e; }
-char *num(int n)        { char *s = malloc(16); sprintf(s, "%d", n); return s; }
-
-/* operation binaire : verifie le type des 2 operandes puis emet  t = a op b */
-Expr op2(char op, Expr a, Expr b, int in, int out) {
-    char where[32]; sprintf(where, "operateur %s", opname(op));
-    check_type(a.t, in, where); check_type(b.t, in, where);
-    Expr r = mk(newtemp(), out); emit(op, r.s, a.s, b.s); return r;
-}
-Expr op1(char op, Expr a, int t) {
-    check_type(a.t, t, op == '!' ? "operateur !" : "moins unaire");
-    Expr r = mk(newtemp(), t); emit(op, r.s, a.s, ""); return r;
-}
-
-void check_index(Symbol *s, Expr i) {
-    check_type(i.t, T_INT, "indice de tableau");
-    if (s && isdigit(i.s[0]) && atoi(i.s) >= s->size)
-        error("Erreur semantique : indice %s hors limites pour '%s' (taille %d)", i.s, s->name, s->size);
-}
-
-void decl_var(char *name, int type, int kind, int size, Expr *init) {
-    if (size < 1) error("Erreur semantique : taille de tableau invalide");
-    declare(name, kind, type, size);
-    if (init) check_type(init->t, type, "initialisation");
-    if (level == 0) {                                           /* variable globale */
-        if (init && !isdigit(init->s[0])) error("Erreur semantique : une globale doit etre initialisee par une constante");
-        emit('g', name, num(size), init ? init->s : "0");
-    } else {                                                    /* variable locale  */
-        emit('D', name, num(size), "");
-        if (kind == K_VAR) emit('=', name, init ? init->s : "0", "");
-    }
-}
-
-void begin_func(char *name, int type) {
-    cur_func = declare(name, K_FUNC, type, 0);
-    cur_func->nparams = np; memcpy(cur_func->ptypes, ptype, sizeof ptype);
-    emit('f', name, "", "");
-    enter_scope();
-    for (int i = 0; i < np; i++) { declare(pname[i], K_VAR, ptype[i], 1); emit('A', pname[i], num(i), num(np)); }
-    np = 0;
-}
-void end_func(void) { emit('E', cur_func->name, "", ""); leave_scope(); cur_func = NULL; }
-
-void do_return(Expr *e) {
-    if (!cur_func) return;
-    if (!e && cur_func->type != T_VOID) error("Erreur semantique : return sans valeur dans '%s'", cur_func->name);
-    if (e) check_type(e->t, cur_func->type, "return");
-    emit('R', cur_func->name, e ? e->s : "", "");
-}
-
-void call_arg(Expr e) {
-    if (e.t == T_VOID) error("Erreur semantique : argument de type void");
-    if (nargs[ncall-1] < 10) argt[ncall-1][nargs[ncall-1]] = e.t;
-    nargs[ncall-1]++;
-    emit('P', "", e.s, "");
-}
-Expr call_end(char *name) {
-    int n = nargs[--ncall];
-    Symbol *f = use(name, K_FUNC);
-    Expr r = mk("", T_ERR);
-    if (f) {
-        if (n != f->nparams) error("Erreur semantique : '%s' attend %d argument(s), %d donne(s)", name, f->nparams, n);
-        else for (int i = 0; i < n; i++) check_type(argt[ncall][i], f->ptypes[i], "argument");
-        r.t = f->type;
-    }
-    if (r.t != T_VOID) r.s = newtemp();
-    emit('C', r.s, name, num(n));
-    return r;
-}
-
-void case_test(int v) {        /* case v :  saute au corps si (valeur == v) */
-    char *body = newlabel(), *c = newtemp();
-    emit('G', body, "", "");                         /* sans break, on "tombe" dans le corps */
-    emit('L', sw_next[nsw-1], "", "");
-    emit('e', c, sw_val[nsw-1], num(v));
-    sw_next[nsw-1] = newlabel();
-    emit('F', sw_next[nsw-1], c, "");
-    emit('L', body, "", "");
-}
-void case_default(void) {
-    char *body = newlabel();
-    emit('G', body, "", "");
-    emit('L', sw_next[nsw-1], "", "");
-    sw_next[nsw-1] = newlabel();
-    emit('L', body, "", "");
-}
 %}
 
-%code requires { #include "symtab.h" }
+%code requires { #include "ast.h" }
 %define parse.error verbose
+%locations                                   /* @n.first_line : ligne du n-ieme symbole */
 
-%union { int n; char *s; Expr e; }
+%union { int n; char *s; Ast *node; }
 
 %token <n> NUM
 %token <s> ID STRING
 %token INT BOOL VOID TRUE FALSE IF ELSE WHILE FOR DO SWITCH CASE DEFAULT
 %token BREAK CONTINUE RETURN PRINT READ
 %token EQ NE LE GE AND OR
-%type  <n> type
-%type  <e> expr call
-%type  <s> if_head
+%type  <n>    type
+%type  <node> items item decl func params param_list param block stmts stmt assign
+%type  <node> if_stmt else_part while_stmt do_stmt for_stmt switch_stmt cases default_opt
+%type  <node> call args arg_list expr
 
 /* priorites : de la plus faible a la plus forte */
 %left  OR
@@ -142,13 +41,11 @@ void case_default(void) {
 
 %%
 /* ================= Programme ================= */
-program   : items       { Symbol *m = lookup("main");
-                          if (!m || m->kind != K_FUNC) error("Erreur semantique : fonction main manquante");
-                          else if (m->nparams) error("Erreur semantique : main ne prend pas de parametres"); }
+program   : items                           { ast_root = ast_node(AST_PROGRAM, 1, $1, NULL, NULL); }
           ;
 
-items     : items item
-          | /* vide */
+items     : items item                      { $$ = ast_append($1, $2); }
+          | /* vide */                      { $$ = NULL; }
           ;
 
 item      : decl
@@ -160,165 +57,129 @@ type      : INT                             { $$ = T_INT; }
           ;
 
 /* ================= Declarations ================= */
-decl      : type ID ';'                     { decl_var($2, $1, K_VAR, 1, NULL); }
-          | type ID '=' expr ';'            { decl_var($2, $1, K_VAR, 1, &$4); }
-          | type ID '[' NUM ']' ';'         { decl_var($2, $1, K_ARR, $4, NULL); }
+decl      : type ID ';'                     { $$ = ast_decl(AST_VARDECL, @2.first_line, $1, $2, 1, NULL); }
+          | type ID '=' expr ';'            { $$ = ast_decl(AST_VARDECL, @2.first_line, $1, $2, 1, $4); }
+          | type ID '[' NUM ']' ';'         { $$ = ast_decl(AST_ARRDECL, @2.first_line, $1, $2, $4, NULL); }
           ;
 
 /* ================= Fonctions ================= */
-func      : func_head block                 { end_func(); } ;
-
-func_head : type ID '(' params ')'          { begin_func($2, $1); }
-          | VOID ID '(' params ')'          { begin_func($2, T_VOID); }
+func      : type ID '(' params ')' block    { $$ = ast_decl(AST_FUNC, @2.first_line, $1, $2, 0, $4); $$->b = $6; }
+          | VOID ID '(' params ')' block    { $$ = ast_decl(AST_FUNC, @2.first_line, T_VOID, $2, 0, $4); $$->b = $6; }
           ;
 
 params    : param_list
-          | /* vide */
+          | /* vide */                      { $$ = NULL; }
           ;
 
-param_list: param_list ',' param
+param_list: param_list ',' param            { $$ = ast_append($1, $3); }
           | param
           ;
 
-param     : type ID                         { if (np < 10) { pname[np] = $2; ptype[np] = $1; np++; }
-                                              else error("Erreur semantique : trop de parametres"); }
+param     : type ID                         { $$ = ast_decl(AST_PARAM, @2.first_line, $1, $2, 1, NULL); }
           ;
 
 /* ================= Instructions ================= */
-block     : '{' stmts '}' ;
+block     : '{' stmts '}'                   { $$ = ast_node(AST_BLOCK, @1.first_line, $2, NULL, NULL); }
+          ;
 
-stmts     : stmts stmt
-          | /* vide */
+stmts     : stmts stmt                      { $$ = ast_append($1, $2); }
+          | /* vide */                      { $$ = NULL; }
           ;
 
 stmt      : decl
           | assign ';'
           | call ';'
-          | PRINT expr ';'                  { if ($2.t == T_VOID) error("Erreur semantique : print d'une valeur void");
-                                              emit('p', "", $2.s, ""); }
-          | PRINT STRING ';'                { emit('s', "", $2, ""); }
-          | READ ID ';'                     { Symbol *s = use($2, K_VAR); if (s) check_type(s->type, T_INT, "read");
-                                              emit('r', $2, "", ""); }
-          | RETURN ';'                      { do_return(NULL); }
-          | RETURN expr ';'                 { do_return(&$2); }
-          | BREAK ';'                       { if (!nbrk) error("Erreur semantique : break hors d'une boucle ou d'un switch");
-                                              else emit('G', brk[nbrk-1], "", ""); }
-          | CONTINUE ';'                    { if (!ncnt) error("Erreur semantique : continue hors d'une boucle");
-                                              else emit('G', cnt[ncnt-1], "", ""); }
+          | PRINT expr ';'                  { $$ = ast_node(AST_PRINT, @1.first_line, $2, NULL, NULL); }
+          | PRINT STRING ';'                { $$ = ast_leaf(AST_PRINT_STR, @1.first_line, 0, $2); }
+          | READ ID ';'                     { $$ = ast_node(AST_READ, @1.first_line,
+                                                            ast_leaf(AST_ID, @2.first_line, 0, $2), NULL, NULL); }
+          | RETURN ';'                      { $$ = ast_node(AST_RETURN, @1.first_line, NULL, NULL, NULL); }
+          | RETURN expr ';'                 { $$ = ast_node(AST_RETURN, @1.first_line, $2, NULL, NULL); }
+          | BREAK ';'                       { $$ = ast_new(AST_BREAK, @1.first_line); }
+          | CONTINUE ';'                    { $$ = ast_new(AST_CONTINUE, @1.first_line); }
           | if_stmt
           | while_stmt
           | do_stmt
           | for_stmt
           | switch_stmt
           | block
-          | error ';'                       { yyerrok; }      /* reprise apres une erreur */
+          | error ';'                       { $$ = NULL; yyerrok; }      /* reprise apres une erreur */
           ;
 
-assign    : ID '=' expr                     { Symbol *s = use($1, K_VAR);
-                                              if (s) check_type($3.t, s->type, "affectation");
-                                              emit('=', $1, $3.s, ""); }
-          | ID '[' expr ']' '=' expr        { Symbol *s = use($1, K_ARR); check_index(s, $3);
-                                              if (s) check_type($6.t, s->type, "affectation");
-                                              emit('Y', $1, $3.s, $6.s); }
+assign    : ID '=' expr                     { $$ = ast_node(AST_ASSIGN, @1.first_line,
+                                                            ast_leaf(AST_ID, @1.first_line, 0, $1), $3, NULL); }
+          | ID '[' expr ']' '=' expr        { Ast *t = ast_leaf(AST_INDEX, @1.first_line, 0, $1); t->a = $3;
+                                              $$ = ast_node(AST_ASSIGN, @1.first_line, t, $6, NULL); }
           ;
 
 /* ---- if / else if / else ---- */
-if_head   : IF '(' expr ')'                 { check_type($3.t, T_BOOL, "condition du if");
-                                              $$ = newlabel(); emit('F', $$, $3.s, ""); }
-          ;
-
-if_stmt   : if_head block                   { emit('L', $1, "", ""); }
-          | if_head block ELSE              { $<s>$ = newlabel(); emit('G', $<s>$, "", ""); emit('L', $1, "", ""); }
-            else_part                       { emit('L', $<s>4, "", ""); }
+if_stmt   : IF '(' expr ')' block           { $$ = ast_node(AST_IF, @1.first_line, $3, $5, NULL); }
+          | IF '(' expr ')' block ELSE else_part
+                                            { $$ = ast_node(AST_IF, @1.first_line, $3, $5, $7); }
           ;
 
 else_part : block
           | if_stmt
           ;
 
-/* ---- while (cond) { ... } ---- */
-while_stmt: WHILE                           { $<s>$ = newlabel(); emit('L', $<s>$, "", ""); }
-            '(' expr ')'                    { check_type($4.t, T_BOOL, "condition du while");
-                                              $<s>$ = newlabel(); emit('F', $<s>$, $4.s, "");
-                                              push_loop($<s>$, $<s>2); }
-            block                           { emit('G', $<s>2, "", ""); emit('L', $<s>6, "", ""); pop_loop(); }
+while_stmt: WHILE '(' expr ')' block        { $$ = ast_node(AST_WHILE, @1.first_line, $3, $5, NULL); }
           ;
 
-/* ---- do { ... } while (cond); ---- */
-do_stmt   : DO                              { $<s>$ = newlabel(); emit('L', $<s>$, "", "");
-                                              push_loop(newlabel(), newlabel()); }
-            block WHILE                     { emit('L', cnt[ncnt-1], "", ""); }
-            '(' expr ')' ';'                { check_type($7.t, T_BOOL, "condition du do-while");
-                                              emit('T', $<s>2, $7.s, ""); emit('L', brk[nbrk-1], "", ""); pop_loop(); }
+do_stmt   : DO block WHILE '(' expr ')' ';' { $$ = ast_node(AST_DO, @1.first_line, $2, $5, NULL); }
           ;
 
-/* ---- for (init; cond; incr) { ... } : le code de incr est deplace apres le corps ---- */
-for_stmt  : FOR '(' assign ';'              { $<s>$ = newlabel(); emit('L', $<s>$, "", ""); }
-            expr ';'                        { check_type($6.t, T_BOOL, "condition du for");
-                                              $<s>$ = newlabel(); emit('F', $<s>$, $6.s, ""); }
-                                            { $<n>$ = here(); }
-            assign ')'                      { $<n>$ = here(); push_loop($<s>8, newlabel()); }
-            block                           { emit('L', cnt[ncnt-1], "", "");
-                                              move_to_end($<n>9, $<n>12);
-                                              emit('G', $<s>5, "", ""); emit('L', $<s>8, "", ""); pop_loop(); }
+for_stmt  : FOR '(' assign ';' expr ';' assign ')' block
+                                            { $$ = ast_node(AST_FOR, @1.first_line, $3, $5, $7); $$->d = $9; }
           ;
 
 /* ---- switch (x) { case 1: ... default: ... } ---- */
-switch_stmt: SWITCH '(' expr ')'            { check_type($3.t, T_INT, "switch");
-                                              sw_val[nsw] = newtemp(); emit('=', sw_val[nsw], $3.s, "");
-                                              sw_next[nsw] = newlabel(); emit('G', sw_next[nsw], "", ""); nsw++;
-                                              brk[nbrk++] = newlabel(); }
-             '{' cases default_opt '}'      { emit('L', sw_next[nsw-1], "", ""); emit('L', brk[nbrk-1], "", "");
-                                              nsw--; nbrk--; }
+switch_stmt: SWITCH '(' expr ')' '{' cases default_opt '}'
+                                            { $$ = ast_node(AST_SWITCH, @1.first_line, $3, ast_append($6, $7), NULL); }
            ;
 
-cases     : cases CASE NUM ':'              { case_test($3); }
-            stmts
-          | /* vide */
+cases     : cases CASE NUM ':' stmts        { Ast *c = ast_leaf(AST_CASE, @2.first_line, $3, NULL); c->a = $5;
+                                              $$ = ast_append($1, c); }
+          | /* vide */                      { $$ = NULL; }
           ;
 
-default_opt: DEFAULT ':'                    { case_default(); }
-             stmts
-           | /* vide */
+default_opt: DEFAULT ':' stmts              { $$ = ast_node(AST_DEFAULT, @1.first_line, $3, NULL, NULL); }
+           | /* vide */                     { $$ = NULL; }
            ;
 
 /* ================= Expressions ================= */
-call      : ID '('                          { nargs[ncall++] = 0; }
-            args ')'                        { $$ = call_end($1); }
+call      : ID '(' args ')'                 { $$ = ast_leaf(AST_CALL, @1.first_line, 0, $1); $$->a = $3; }
           ;
 
 args      : arg_list
-          | /* vide */
+          | /* vide */                      { $$ = NULL; }
           ;
 
-arg_list  : arg_list ',' expr               { call_arg($3); }
-          | expr                            { call_arg($1); }
+arg_list  : arg_list ',' expr               { $$ = ast_append($1, $3); }
+          | expr
           ;
 
-expr      : expr '+' expr                   { $$ = op2('+', $1, $3, T_INT, T_INT); }
-          | expr '-' expr                   { $$ = op2('-', $1, $3, T_INT, T_INT); }
-          | expr '*' expr                   { $$ = op2('*', $1, $3, T_INT, T_INT); }
-          | expr '/' expr                   { $$ = op2('/', $1, $3, T_INT, T_INT); }
-          | expr '%' expr                   { $$ = op2('%', $1, $3, T_INT, T_INT); }
-          | expr '<' expr                   { $$ = op2('<', $1, $3, T_INT, T_BOOL); }
-          | expr '>' expr                   { $$ = op2('>', $1, $3, T_INT, T_BOOL); }
-          | expr LE  expr                   { $$ = op2('l', $1, $3, T_INT, T_BOOL); }
-          | expr GE  expr                   { $$ = op2('g', $1, $3, T_INT, T_BOOL); }
-          | expr EQ  expr                   { $$ = op2('e', $1, $3, $1.t, T_BOOL); }
-          | expr NE  expr                   { $$ = op2('n', $1, $3, $1.t, T_BOOL); }
-          | expr AND expr                   { $$ = op2('&', $1, $3, T_BOOL, T_BOOL); }
-          | expr OR  expr                   { $$ = op2('|', $1, $3, T_BOOL, T_BOOL); }
-          | '!' expr                        { $$ = op1('!', $2, T_BOOL); }
-          | '-' expr %prec UMINUS           { $$ = op1('m', $2, T_INT); }
+expr      : expr '+' expr                   { $$ = ast_binop('+', @2.first_line, $1, $3); }
+          | expr '-' expr                   { $$ = ast_binop('-', @2.first_line, $1, $3); }
+          | expr '*' expr                   { $$ = ast_binop('*', @2.first_line, $1, $3); }
+          | expr '/' expr                   { $$ = ast_binop('/', @2.first_line, $1, $3); }
+          | expr '%' expr                   { $$ = ast_binop('%', @2.first_line, $1, $3); }
+          | expr '<' expr                   { $$ = ast_binop('<', @2.first_line, $1, $3); }
+          | expr '>' expr                   { $$ = ast_binop('>', @2.first_line, $1, $3); }
+          | expr LE  expr                   { $$ = ast_binop('l', @2.first_line, $1, $3); }
+          | expr GE  expr                   { $$ = ast_binop('g', @2.first_line, $1, $3); }
+          | expr EQ  expr                   { $$ = ast_binop('e', @2.first_line, $1, $3); }
+          | expr NE  expr                   { $$ = ast_binop('n', @2.first_line, $1, $3); }
+          | expr AND expr                   { $$ = ast_binop('&', @2.first_line, $1, $3); }
+          | expr OR  expr                   { $$ = ast_binop('|', @2.first_line, $1, $3); }
+          | '!' expr                        { $$ = ast_node(AST_NOT, @1.first_line, $2, NULL, NULL); }
+          | '-' expr %prec UMINUS           { $$ = ast_node(AST_NEG, @1.first_line, $2, NULL, NULL); }
           | '(' expr ')'                    { $$ = $2; }
-          | NUM                             { $$ = mk(num($1), T_INT); }
-          | TRUE                            { $$ = mk("1", T_BOOL); }
-          | FALSE                           { $$ = mk("0", T_BOOL); }
-          | ID                              { Symbol *s = use($1, K_VAR); $$ = mk($1, s ? s->type : T_ERR); }
-          | ID '[' expr ']'                 { Symbol *s = use($1, K_ARR); check_index(s, $3);
-                                              $$ = mk(newtemp(), s ? s->type : T_ERR); emit('X', $$.s, $1, $3.s); }
-          | call                            { $$ = $1;
-                                              if ($1.t == T_VOID) { error("Erreur semantique : fonction void utilisee comme valeur"); $$.t = T_ERR; } }
+          | NUM                             { $$ = ast_leaf(AST_NUM, @1.first_line, $1, NULL); }
+          | TRUE                            { $$ = ast_leaf(AST_BOOL, @1.first_line, 1, NULL); }
+          | FALSE                           { $$ = ast_leaf(AST_BOOL, @1.first_line, 0, NULL); }
+          | ID                              { $$ = ast_leaf(AST_ID, @1.first_line, 0, $1); }
+          | ID '[' expr ']'                 { $$ = ast_leaf(AST_INDEX, @1.first_line, 0, $1); $$->a = $3; }
+          | call
           ;
 %%
 
@@ -326,11 +187,22 @@ int main(int argc, char **argv) {
     if (argc < 2) { printf("Usage : %s fichier.nc\n", argv[0]); return 1; }
     if (!(yyin = fopen(argv[1], "r"))) { printf("Impossible d'ouvrir %s\n", argv[1]); return 1; }
 
-    yyparse();                                  /* etapes 1, 2, 3 et 4 */
+    yyparse();                                  /* etapes 1 et 2 : tokens -> AST          */
+    if (ast_root) check_program(ast_root);      /* etape 3 : AST -> AST annote            */
     if (errors) { printf("%d erreur(s), compilation arretee.\n", errors); return 1; }
 
-    print_ir();                                 /* affiche le code intermediaire */
-    gen_riscv("out.s");                         /* etape 5 */
-    printf("\n--- Code RISC-V ecrit dans out.s ---\n");
+    printf("--- Arbre syntaxique abstrait (annote) ---\n");
+    ast_print(ast_root, 0);
+
+    gen_ir(ast_root);                           /* etape 4 : AST annote -> quadruplets    */
+    print_ir();
+    build_cfg();                                /* etape 4b : blocs de base + CFG         */
+    print_cfg();
+    check_returns(ast_root);                    /* analyse sur le CFG                     */
+    write_dot("cfg.dot");
+
+    gen_riscv("out.s");                         /* etape 5 : quadruplets -> RISC-V        */
+    printf("\n--- Code RISC-V ecrit dans out.s, graphe dans cfg.dot ---\n");
+    ast_free(ast_root);
     return 0;
 }
