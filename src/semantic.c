@@ -103,10 +103,10 @@ static void check_assign(Ast *s) {
 
 static void check_stmt(Ast *s) {
     switch (s->kind) {
-    case AST_VARDECL: check_decl(s);   break;
-    case AST_ASSIGN:                    check_assign(s); break;
-    case AST_CALL:                      check_call(s);   break;
-    case AST_PRINT:                     check_expr(s->a); break;
+    case AST_VARDECL: check_decl(s);    break;
+    case AST_ASSIGN:  check_assign(s);  break;
+    case AST_CALL:    check_call(s);    break;
+    case AST_PRINT:   check_expr(s->a); break;
     case AST_READ: {
         Symbol *v = use(s->a->text, K_VAR, s->line);
         s->a->binding = v;

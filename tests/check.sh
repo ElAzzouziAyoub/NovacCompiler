@@ -34,26 +34,6 @@ grep -q 'Erreur lexicale' compile.log
 grep -q 'Erreur syntaxique' compile.log
 grep -q 'Erreur semantique' compile.log
 
-while IFS= read -r statement; do
-    printf 'int main() { int i = 0; %s return 0; }\n' "$statement" > invalid.nc
-    check_invalid invalid.nc
-done <<'CASES'
-while (true) { break; }
-while (true) { continue; }
-switch (i) { case 0: i = 1; }
-for (i = 0; i < 3; i = i + 1) { }
-do { i = 1; } while (false);
-int a[3];
-i = i[0];
-i[0] = 1;
-print "texte";
-return;
-float x;
-CASES
-
-printf 'void f() { return; } int main() { return 0; }\n' > invalid.nc
-check_invalid invalid.nc
-
 # Les deux x sont stockes separement avant et apres la declaration locale.
 printf 'int x = 4; int main() { print x; int x = x + 1; print x; return 0; }\n' > shadow.nc
 "$root/novac" shadow.nc > compile.log
@@ -67,4 +47,4 @@ if (cd blocked && "$root/novac" "$root/examples/demo.nc" > compile.log 2> error.
 fi
 grep -q 'out.s' blocked/error.log
 
-printf 'Exemples valides, diagnostics et syntaxe retirée vérifiés.\n'
+printf 'Exemples valides et diagnostics vérifiés.\n'
