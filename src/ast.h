@@ -32,7 +32,7 @@ typedef enum {
     /* instructions */
     AST_BLOCK, AST_ASSIGN, AST_PRINT, AST_READ, AST_RETURN,
     AST_IF, AST_WHILE,
-    /* expressions (toujours en dernier : voir ast_is_expr) */
+    /* expressions, regroupees a la fin */
     AST_NUM, AST_BOOL, AST_ID, AST_CALL, AST_BINOP, AST_NOT, AST_NEG
 } AstKind;
 
@@ -49,13 +49,11 @@ typedef struct Ast {
     Symbol *binding;                     /* symbole auquel le nom est lie                */
 } Ast;
 
-Ast *ast_new(AstKind kind, int line);
 Ast *ast_node(AstKind kind, int line, Ast *a, Ast *b, Ast *c);
 Ast *ast_leaf(AstKind kind, int line, int value, char *text);
 Ast *ast_decl(AstKind kind, int line, int type, char *name, Ast *init);
 Ast *ast_binop(char op, int line, Ast *a, Ast *b);
 Ast *ast_append(Ast *list, Ast *x);      /* ajoute x a la fin de la liste chainee */
-int  ast_is_expr(const Ast *n);
 void ast_print(const Ast *n, int depth);
 void ast_free(Ast *n);
 

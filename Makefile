@@ -1,13 +1,27 @@
-# Compilateur NovaC : flex + bison + C
-SRC = parser.tab.c lex.yy.c ast.c symtab.c semantic.c ir.c irgen.c cfg.c codegen.c
+# Compilateur NovaC : Flex, Bison et C.
+CC = gcc
+CFLAGS ?= -Wall
+BUILD = build
+SOURCES = $(wildcard src/*.c)
+HEADERS = $(wildcard src/*.h)
 
-novac: lexer.l parser.y ast.c ast.h symtab.c symtab.h semantic.c ir.c ir.h irgen.c cfg.c codegen.c
-	bison -d parser.y
-	flex lexer.l
-	gcc -Wall -o novac $(SRC)
+.PHONY: test clean
+
+novac: $(SOURCES) $(HEADERS) $(BUILD)/parser.tab.c $(BUILD)/lex.yy.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Isrc -I$(BUILD) $(LDFLAGS) -o $@ $(SOURCES) $(BUILD)/parser.tab.c $(BUILD)/lex.yy.c $(LDLIBS)
+
+$(BUILD)/parser.tab.c $(BUILD)/parser.tab.h &: src/parser.y | $(BUILD)
+	bison -d -o $(BUILD)/parser.tab.c $<
+
+$(BUILD)/lex.yy.c: src/lexer.l $(BUILD)/parser.tab.h | $(BUILD)
+	flex -o $@ $<
+
+$(BUILD):
+	mkdir -p $@
 
 test: novac
-	./novac test.nc
+	sh tests/check.sh
 
 clean:
-	rm -f parser.tab.* lex.yy.c novac out.s cfg.dot cfg.png
+	rm -rf $(BUILD)
+	rm -f novac out.s cfg.dot cfg.png

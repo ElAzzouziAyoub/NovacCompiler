@@ -26,21 +26,11 @@ void  format_quad(int i, char *buf);      /* texte lisible du quadruplet i */
 void  print_ir(void);
 
 /* ---------- 4b. BLOCS DE BASE ET GRAPHE DE FLOT DE CONTROLE (cfg.c) ---------- */
-typedef struct {
-    int first, last;                      /* le bloc va du quadruplet first au quadruplet last */
-    int succ[2], nsucc;                   /* blocs qui peuvent s'executer juste apres          */
-    int to_exit;                          /* 1 si on peut sortir de la fonction apres ce bloc  */
-    int reachable;                        /* 1 si on peut l'atteindre depuis le debut          */
-    const char *func;                     /* nom de la fonction                                */
-} Block;
-
-extern Block blocks[];
-extern int   nblocks;
 void  build_cfg(void);
 void  print_cfg(void);
-void  write_dot(const char *filename);
+int   write_dot(const char *filename);
 int   quad_reachable(int i);              /* faux si le quadruplet est du code mort  */
 int   func_falls_off(const char *func);   /* la fonction peut finir sans return ?    */
 
-void  gen_riscv(const char *filename);   /* 5. GENERATION RISC-V (codegen.c) */
+int   gen_riscv(const char *filename);   /* 5. GENERATION RISC-V (codegen.c) */
 #endif

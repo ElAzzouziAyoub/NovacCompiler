@@ -8,6 +8,7 @@ enum { K_VAR, K_FUNC };             /* sortes de symboles                  */
 
 typedef struct {
     char *name;
+    char ir_name[33];                     /* @ suivi du nom pour une globale */
     int kind, type, level;           /* level 0 = global, 1 = local         */
     int nparams, ptypes[10];               /* pour les fonctions                  */
 } Symbol;

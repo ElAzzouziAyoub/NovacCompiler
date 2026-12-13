@@ -39,6 +39,7 @@ Symbol *declare(char *name, int kind, int type, int line) {
     if (s && s->level == level) { error_at(line, "Erreur semantique : '%s' deja declare", name); return s; }
     s = calloc(1, sizeof *s);
     s->name = name; s->kind = kind; s->type = type; s->level = level;
+    if (level == 0 && kind == K_VAR) snprintf(s->ir_name, sizeof s->ir_name, "@%s", name);
     table[nsym++] = s;
     return s;
 }

@@ -75,12 +75,12 @@ static void reserve_temp(const char *name) {
 
 /* ---------- acces a la memoire ---------- */
 static void load_address(const char *x) {          /* t2 = adresse de x */
-    int i = find_slot(x);
-    if (i >= 0) {                                   /* variable de la pile */
+    if (x[0] == '@') {
+        instr("la   t2, v_%s", x + 1);
+    } else {
+        int i = find_slot(x);                                   /* variable de la pile */
         instr("li   t3, %d", slots[i].offset);
         instr("add  t2, fp, t3");
-    } else {                                        /* variable globale */
-        instr("la   t2, v_%s", x);
     }
 }
 
@@ -131,7 +131,7 @@ static void prologue(int start) {
 }
 
 static void epilogue(const char *name) {
-    fprintf(out, "f_%s_ret:\n", name);              /* tous les return sautent ici */
+    fprintf(out, "ret_%s:\n", name);              /* tous les return sautent ici */
     instr("lw   ra, -4(fp)");
     instr("mv   t0, fp");
     instr("lw   fp, -8(fp)");
@@ -202,15 +202,16 @@ static void gen_quad(int i) {
         break;
     case 'R':                                       /* return a */
         load("a0", q->a);
-        instr("j    f_%s_ret", q->res);
+        instr("j    ret_%s", q->res);
         break;
     default:                                        /* operations et copies */
         gen_operation(q);
     }
 }
 
-void gen_riscv(const char *filename) {
+int gen_riscv(const char *filename) {
     out = fopen(filename, "w");
+    if (!out) { perror(filename); return 0; }
 
     /* ----- .data : les variables globales ----- */
     fprintf(out, ".data\n");
@@ -239,5 +240,7 @@ void gen_riscv(const char *filename) {
         fprintf(out, "    # %s\n", text);                    /* rappel du quadruplet en commentaire */
         gen_quad(i);
     }
-    fclose(out);
+    int failed = ferror(out);
+    if (fclose(out) != 0 || failed) { perror(filename); return 0; }
+    return 1;
 }

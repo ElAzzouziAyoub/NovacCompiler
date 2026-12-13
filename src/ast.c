@@ -5,7 +5,7 @@
 
 Ast *ast_root = NULL;
 
-Ast *ast_new(AstKind kind, int line) {
+static Ast *ast_new(AstKind kind, int line) {
     Ast *n = calloc(1, sizeof *n);
     n->kind = kind; n->line = line;
     n->type = T_ERR; n->binding = NULL;          /* pas encore annote */
@@ -45,7 +45,7 @@ Ast *ast_append(Ast *list, Ast *x) {
     return list;
 }
 
-int ast_is_expr(const Ast *n) { return n->kind >= AST_NUM; }
+static int ast_is_expr(const Ast *n) { return n->kind >= AST_NUM; }
 
 /* ---------- affichage de l'arbre annote ---------- */
 static const char *kind_names[] = {
@@ -81,7 +81,8 @@ void ast_free(Ast *n) {
     while (n) {
         Ast *next = n->next;
         ast_free(n->a); ast_free(n->b); ast_free(n->c);
-        free(n);                         /* text appartient a la table des symboles */
+        free(n->text);
+        free(n);
         n = next;
     }
 }

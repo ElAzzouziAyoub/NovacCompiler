@@ -20,6 +20,11 @@ static char *num(int n) {                /* entier -> texte */
     return s;
 }
 
+/* Le prefixe rend les globales distinctes des locales portant le meme nom. */
+static char *variable(const Ast *node) {
+    return node->binding->level ? node->text : node->binding->ir_name;
+}
+
 static void gen_stmt(Ast *s);
 static char *gen_expr(Ast *e);
 
@@ -48,7 +53,7 @@ static char *gen_expr(Ast *e) {
     switch (e->kind) {
     case AST_NUM:  return num(e->value);
     case AST_BOOL: return num(e->value);        /* true = 1, false = 0 */
-    case AST_ID:   return e->text;
+    case AST_ID:   return variable(e);
     case AST_CALL: return gen_call(e);
     case AST_NOT:                                /* t = !a */
         a = gen_expr(e->a);
@@ -62,6 +67,12 @@ static char *gen_expr(Ast *e) {
         return t;
     case AST_BINOP:                              /* t = a op b */
         a = gen_expr(e->a);
+        if (a[0] == '@') {
+            /* L'operande droit peut appeler une fonction qui modifie la globale. */
+            t = newtemp();
+            emit('=', t, a, "");
+            a = t;
+        }
         b = gen_expr(e->b);
         t = newtemp();
         emit(e->value, t, a, b);
@@ -127,10 +138,10 @@ static void gen_stmt(Ast *s) {
     char *v;
     switch (s->kind) {
     case AST_VARDECL:   gen_decl(s, 0); break;
-    case AST_ASSIGN:    v = gen_expr(s->b); emit('=', s->a->text, v, ""); break;
+    case AST_ASSIGN:    v = gen_expr(s->b); emit('=', variable(s->a), v, ""); break;
     case AST_CALL:      gen_call(s); break;
     case AST_PRINT:     v = gen_expr(s->a); emit('p', "", v, ""); break;
-    case AST_READ:      emit('r', s->a->text, "", ""); break;
+    case AST_READ:      emit('r', variable(s->a), "", ""); break;
     case AST_RETURN:
         v = gen_expr(s->a);
         emit('R', cur_func, v, "");

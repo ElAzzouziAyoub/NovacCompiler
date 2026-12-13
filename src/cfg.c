@@ -20,8 +20,16 @@
 #include <string.h>
 #include "ir.h"
 
-Block blocks[2000];
-int   nblocks = 0;
+typedef struct {
+    int first, last;                      /* le bloc va du quadruplet first au quadruplet last */
+    int succ[2], nsucc;                   /* blocs qui peuvent s'executer juste apres          */
+    int to_exit;                          /* 1 si on peut sortir de la fonction apres ce bloc  */
+    int reachable;                        /* 1 si on peut l'atteindre depuis le debut          */
+    const char *func;                     /* nom de la fonction                                */
+} Block;
+
+static Block blocks[2000];
+static int nblocks = 0;
 static int block_of[5000];          /* block_of[i] = numero du bloc du quadruplet i (-1 si aucun) */
 
 /* les instructions apres lesquelles un nouveau bloc commence */
@@ -155,8 +163,9 @@ static void write_escaped(FILE *f, const char *s) {        /* " et \ doivent etr
     }
 }
 
-void write_dot(const char *filename) {
+int write_dot(const char *filename) {
     FILE *f = fopen(filename, "w");
+    if (!f) { perror(filename); return 0; }
     fprintf(f, "digraph CFG {\n");
     fprintf(f, "  node [shape=box, fontname=\"monospace\"];\n");
 
@@ -191,5 +200,7 @@ void write_dot(const char *filename) {
     }
     if (nblocks > 0) fprintf(f, "  }\n");
     fprintf(f, "}\n");
-    fclose(f);
+    int failed = ferror(f);
+    if (fclose(f) != 0 || failed) { perror(filename); return 0; }
+    return 1;
 }

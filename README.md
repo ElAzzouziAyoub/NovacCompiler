@@ -1,4 +1,4 @@
-# NovaC : un compilateur vers RISC-V
+# NovaC — Un compilateur vers RISC-V
 
 NovaC est un petit langage inspiré du C. Ce compilateur, écrit avec **Flex**, **Bison** et **C**,
 lit un programme `.nc`, le vérifie, puis produit de l'assembleur **RISC-V** (`out.s`) exécutable
@@ -25,7 +25,7 @@ source .nc ─▶ lexer ─▶ parser ─▶ AST ─▶ analyse sémantique ─�
 
 ```sh
 make            # produit l'exécutable ./novac
-make test       # compile le programme d'exemple test.nc
+make test       # vérifie les exemples, les diagnostics et la grammaire
 make clean      # supprime les fichiers générés
 ```
 
@@ -42,7 +42,7 @@ Si le programme est correct, `novac` :
 3. affiche les **blocs de base** et leurs successeurs dans le **graphe de flot de contrôle** ;
 4. écrit l'assembleur RISC-V dans **`out.s`** et le graphe dans **`cfg.dot`**.
 
-Sinon, il affiche les erreurs avec leur numéro de ligne et s'arrête (code de retour 1).
+En cas d’erreur de compilation, il indique la ligne concernée et renvoie le code 1. Les fichiers produits lors d’une compilation précédente restent disponibles.
 
 ### Exécuter le programme généré
 
@@ -62,65 +62,15 @@ Chaque fonction est un cadre avec une entrée et une sortie. Les blocs inaccessi
 
 ### Exemple
 
-`exemple.nc` :
+Le fichier `examples/demo.nc` parcourt les entiers de 0 à 2 et affiche leur carré.
 
-```c
-int carre(int x) {
-    return x * x;
-}
-
-int main() {
-    int i = 0;
-    while (i < 3) {
-        print carre(i);
-        i = i + 1;
-    }
-    return 0;
-}
+```sh
+./novac examples/demo.nc
+java -jar rars1_6.jar nc out.s
 ```
 
-`./novac exemple.nc` (extrait) :
-
-```
---- Arbre syntaxique abstrait (annote) ---
-PROGRAM
-  FUNC int carre
-    PARAM int x
-    BLOCK
-      RETURN
-        BINOP *  : int
-          ID x  : int  -> locale
-          ID x  : int  -> locale
-  ...
-
---- Code intermediaire (quadruplets) ---
-   5  func main
-   6      local i
-   7      i = 0
-   8  L1:
-   9      _t2 = i < 3
-  10      ifFalse _t2 goto L2
-  11      arg i
-  12      _t3 = call carre, 1
-  13      print _t3
-  14      _t4 = i + 1
-  15      i = _t4
-  16      goto L1
-  17  L2:
-  18      return 0
-  19  endfunc main
-
---- Blocs de base et graphe de flot de controle ---
-func main :
-    B1   [6-7]        -> B2
-    B2   [8-10]       -> B4, B3
-    B3   [11-16]      -> B2
-    B4   [17-18]      -> sortie
-```
-
-Dans RARS, le programme affiche `0`, `1` et `4`, un nombre par ligne.
-
----
+La sortie attendue est `0`, `1` et `4`, un nombre par ligne. Après chaque itération,
+le graphe de flot de contrôle ramène le programme au test `i < 3`.
 
 ## 4. Le langage NovaC
 
@@ -131,8 +81,8 @@ int  x;                 // entier (initialisé à 0)
 bool fini = false;      // booléen : true / false
 ```
 
-- Une variable **globale** ne peut être initialisée que par une constante.
-- Une variable **locale** cache une globale du même nom.
+- Une variable globale peut être initialisée par un littéral entier ou booléen. Une variable sans initialisation vaut zéro ou `false`.
+- Une variable locale est visible à partir de sa déclaration et jusqu’à la fin de sa fonction. Elle masque une globale du même nom.
 
 ### Fonctions
 
@@ -187,18 +137,17 @@ Les parenthèses changent l'ordre d'évaluation. `&&` et `||` évaluent toujours
 
 ## 5. Messages d'erreur
 
-Le compilateur signale **toutes** les erreurs du fichier en une seule exécution :
+Le compilateur peut signaler plusieurs erreurs au cours d’une même exécution.
 
 ```
-Ligne 2 : Erreur semantique : initialisation : type int attendu, bool trouve
-Ligne 3 : Erreur semantique : 'y' non declare
-2 erreur(s), compilation arretee.
+Ligne 6 : Erreur semantique : initialisation : type int attendu, bool trouve
+Ligne 7 : Erreur semantique : 'y' non declare
 ```
 
 | Phase | Exemples d'erreurs détectées |
 |---|---|
 | Lexicale | caractère inconnu (`$`), identificateur invalide (`12abc`), identificateur de plus de 31 caractères |
-| Syntaxique | `while (x > ) { }`, `;` manquant… Le parser reprend au `;` suivant. |
+| Syntaxique | `while (x > ) { }`, `;` manquant… Dans un bloc, l’analyseur essaie de reprendre au point-virgule suivant. |
 | Sémantique | nom non déclaré ou déjà déclaré, type incorrect, mauvais nombre ou type d’arguments, type de retour incorrect, `main` absente |
 
 Le CFG permet en plus un **avertissement**, qui n'arrête pas la compilation :
@@ -207,29 +156,28 @@ Le CFG permet en plus un **avertissement**, qui n'arrête pas la compilation :
 Attention : Ligne 2 : la fonction 'sign' peut se terminer sans return
 ```
 
-`test_erreur.nc` contient un exemple de chaque sorte d'erreur : `./novac test_erreur.nc`.
+Le fichier `tests/test_erreur.nc` illustre les trois familles d’erreurs.
 
 ---
 
 ## 6. Organisation du code
 
-| Fichier | Étape | Rôle |
-|---|---|---|
-| `lexer.l` | 1. Analyse lexicale | texte → tokens (Flex) |
-| `parser.y` | 2. Analyse syntaxique | tokens → **AST** (Bison, LALR(1)) ; contient `main()` |
-| `ast.h`, `ast.c` | | structure de l'AST, construction, affichage |
-| `symtab.h`, `symtab.c` | 3. Analyse sémantique | table des symboles, portées, messages d'erreur |
-| `semantic.c` | 3. Analyse sémantique | parcours de l'AST : liaison des noms, typage → **AST annoté** |
-| `irgen.c` | 4. Code intermédiaire | AST annoté → **quadruplets** (code à trois adresses) |
-| `ir.h`, `ir.c` | 4. Code intermédiaire | quadruplets, temporaires, labels, affichage |
-| `cfg.c` | 4b. CFG | leaders, **blocs de base**, arêtes, blocs atteignables, export `cfg.dot` |
-| `codegen.c` | 5. Génération | quadruplets → **RISC-V** (`out.s`), sans le code mort |
-| `test.nc` | | programme correct avec variables, fonctions, `if/else` et `while` |
-| `test_erreur.nc` | | programme rempli d'erreurs |
+| Emplacement | Rôle |
+|---|---|
+| `src/lexer.l` | Flex découpe le texte en unités lexicales. |
+| `src/parser.y`, `src/ast.*` | Bison applique la grammaire et construit l’arbre syntaxique abstrait (AST). |
+| `src/semantic.c`, `src/symtab.*` | Vérification des noms et des types, puis annotation de l’AST. |
+| `src/irgen.c`, `src/ir.*` | Traduction de l’AST annoté en instructions intermédiaires, les quadruplets. |
+| `src/cfg.c` | Construction des blocs de base, détection du code inaccessible et export du graphe. |
+| `src/codegen.c` | Traduction des quadruplets accessibles en assembleur RISC-V. |
+| `tests/` | Programmes de test et vérifications lancées par `make test`. |
+| `examples/` | Programme court pour la démo orale. |
+| `docs/rapport.pdf` | Version imprimable de la documentation. |
+| `build/` | Sources générées par Flex et Bison lors de la compilation. |
 
 ### Détails du code RISC-V produit
 
-- Les globales sont dans `.data` (étiquette `v_nom`). Les locales, les paramètres et les temporaires sont sur la pile, à `fp + décalage`.
+- Les globales portent le préfixe `@` dans les quadruplets et l’étiquette `v_nom` dans la section `.data`. Les locales, les paramètres et les temporaires sont sur la pile, à `fp + décalage`.
 - Les arguments sont empilés par l'appelant, et la valeur de retour est dans `a0`.
 - Les entrées/sorties utilisent les appels système RARS (`ecall`, numéro dans `a7`) : 1 = afficher un entier, 5 = lire un entier, 11 = afficher un caractère, 10 = quitter.
 - `mul`, `div` et `rem` demandent l'extension M de RISC-V, que RARS prend en charge.

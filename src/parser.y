@@ -154,9 +154,14 @@ int main(int argc, char **argv) {
     if (argc < 2) { printf("Usage : %s fichier.nc\n", argv[0]); return 1; }
     if (!(yyin = fopen(argv[1], "r"))) { printf("Impossible d'ouvrir %s\n", argv[1]); return 1; }
 
-    yyparse();                                  /* etapes 1 et 2 : tokens -> AST          */
+    int parse_status = yyparse();                                  /* etapes 1 et 2 : tokens -> AST          */
+    fclose(yyin);
     if (ast_root) check_program(ast_root);      /* etape 3 : AST -> AST annote            */
-    if (errors) { printf("%d erreur(s), compilation arretee.\n", errors); return 1; }
+    if (parse_status || errors) {
+        printf("%d erreur(s), compilation arretee.\n", errors);
+        ast_free(ast_root);
+        return 1;
+    }
 
     printf("--- Arbre syntaxique abstrait (annote) ---\n");
     ast_print(ast_root, 0);
@@ -166,9 +171,10 @@ int main(int argc, char **argv) {
     build_cfg();                                /* etape 4b : blocs de base + CFG         */
     print_cfg();
     check_returns(ast_root);                    /* analyse sur le CFG                     */
-    write_dot("cfg.dot");
-
-    gen_riscv("out.s");                         /* etape 5 : quadruplets -> RISC-V        */
+    if (!write_dot("cfg.dot") || !gen_riscv("out.s")) {
+        ast_free(ast_root);
+        return 1;
+    }
     printf("\n--- Code RISC-V ecrit dans out.s, graphe dans cfg.dot ---\n");
     ast_free(ast_root);
     return 0;
